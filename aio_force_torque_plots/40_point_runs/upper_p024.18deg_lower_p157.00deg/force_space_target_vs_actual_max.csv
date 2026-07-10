@@ -1,0 +1,2 @@
+segment,target_fx,target_fy,target_force_magnitude,actual_fx_raw,actual_fy_raw,actual_force_magnitude_raw
+0,0.095,-0.006,0.095,-0.002,0.104,0.104

@@ -1,0 +1,2 @@
+segment,target_upper_torque,target_lower_torque,target_torque_magnitude,actual_upper_torque_raw,actual_lower_torque_raw,actual_torque_magnitude_raw
+0,-0.00268,-0.00187,0.003268,0.005712,-0.005679,0.008055

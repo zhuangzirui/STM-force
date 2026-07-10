@@ -1,0 +1,128 @@
+\documentclass[UTF8]{ctexart}
+
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\title{40-Point 传感器力旋转逻辑排查记录}
+\author{}
+\date{2026-07-05}
+
+\begin{document}
+\maketitle
+
+\section{目标}
+
+本次工作的目标是整理对话中的排查顺序，说明为什么最新生成的 40-point 图片不对，并用最新生成的图片作为证据。
+核心问题集中在传感器坐标系到机器人坐标系的二维旋转角符号。
+
+用户最后确认的目标逻辑是：
+\[
+\alpha = 180^\circ - \theta_l,
+\]
+其中 $\theta_l$ 是 lower angle。若 $\alpha < 0$，则顺时针旋转 $|\alpha|$；若 $\alpha > 0$，则逆时针旋转 $\alpha$。
+
+对应标准二维旋转矩阵为：
+\[
+\begin{bmatrix}
+F_{x,r}\\
+F_{y,r}
+\end{bmatrix}
+=
+\begin{bmatrix}
+\cos\alpha & -\sin\alpha\\
+\sin\alpha & \cos\alpha
+\end{bmatrix}
+\begin{bmatrix}
+F_{x,s}\\
+F_{y,s}
+\end{bmatrix}.
+\]
+
+\section{工作顺序}
+
+\begin{enumerate}[label=\arabic*.]
+  \item 全局检查 C 与 Python 文件，重点搜索 \verb|rotation|、\verb|correction|、\verb|dFHx|、\verb|dFHy|、\verb|upper_deg|、\verb|lower_deg| 等关键字。
+  \item 在 C 端定位到 \verb|src/main.c| 中的 \verb|force_sensor_to_robot_frame()|，这是实时采集时把 zeroed sensor force 写成 log 中 \verb|dFHx/dFHy| 的源头。
+  \item 在 Python 端定位到 \verb|analyze_AIO_40_point_comparison.py|，这是生成 40-point target-vs-actual 图片和 CSV 的脚本。
+  \item 初始误判为应该使用旧公式
+  \[
+  180^\circ - (\theta_l-\theta_u)-\theta_l,
+  \]
+  后来用户澄清：应只使用
+  \[
+  180^\circ-\theta_l.
+  \]
+  \item 进一步发现最新图片不对的关键原因：旧 log 中的 \verb|dFHx/dFHy| 已经在 C 端用旧/错误符号算好。若 Python 直接读取 \verb|dFHx/dFHy| 画图，图片会继承旧错误。
+  \item 因此，40-point 后处理应优先从原始 calibrated sensor-frame force \verb|FHx/FHy| 重新做 baseline，再按最终公式重新旋转，得到 \verb|dFHx_robot/dFHy_robot|。
+\end{enumerate}
+
+\section{发现的问题环节}
+
+问题不只在一个地方，而是两个环节叠加：
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+环节 & 现象 & 影响 \\
+\midrule
+C 实时日志 & \verb|dFHx/dFHy| 在写入 log 前已经旋转 & 如果旋转角错，log 内 actual force 已经错 \\
+40-point Python & 曾直接使用 log 中 \verb|dFHx/dFHy| & 旧 log 重新画图仍然错 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+所以，仅修改 C 端只能修正之后新采集的数据；若要修正已经采好的最新 log 对应图片，Python 必须从 \verb|FHx/FHy| 重算。
+
+\section{最新图片证据}
+
+当前工作区中最新的 40-point 图片位于：
+
+\begin{verbatim}
+aio_force_torque_plots/40_point_runs/
+sensor_rot_m019.16deg_upper_p019.99deg_lower_p160.84deg/
+torque_space_target_vs_actual_max.png
+\end{verbatim}
+
+这个目录名本身已经暴露符号问题。目录记录：
+\[
+\theta_l = 160.84^\circ,\qquad \text{sensor\_rot}=-19.16^\circ.
+\]
+
+但按照用户确认的目标公式：
+\[
+\alpha = 180^\circ - 160.84^\circ = +19.16^\circ.
+\]
+
+也就是说，最新生成图片的目录名显示它使用的是 $-19.16^\circ$，而目标逻辑要求 $+19.16^\circ$。这证明最新图片仍然使用了反号的旋转角。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{aio_force_torque_plots/40_point_runs/sensor_rot_m019.16deg_upper_p019.99deg_lower_p160.84deg/torque_space_target_vs_actual_max.png}
+  \caption{最新生成的 torque-space 40-point 图。目录名中的 \texttt{sensor\_rot\_m019.16deg} 与目标公式应得的 $+19.16^\circ$ 相反。}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{aio_force_torque_plots/40_point_runs/sensor_rot_m019.16deg_upper_p019.99deg_lower_p160.84deg/force_space_target_vs_actual_max.png}
+  \caption{同一批最新结果对应的 force-space 图，用于和 torque-space 图互相验证。}
+\end{figure}
+
+\section{最终判断}
+
+最新图片不对的根因是：实际出图使用的传感器旋转角符号与用户确认的公式相反。
+
+应采用：
+\[
+\alpha = 180^\circ-\theta_l.
+\]
+
+若 $\alpha$ 为负，则顺时针旋转 $|\alpha|$；若 $\alpha$ 为正，则逆时针旋转 $\alpha$。
+
+对已经存在的 log，应在 40-point Python 中从 \verb|FHx/FHy| 重新 baseline 并旋转，而不是直接信任 log 中已经旋转过的 \verb|dFHx/dFHy|。
+
+\end{document}

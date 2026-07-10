@@ -1,0 +1,43 @@
+Trajectory / Task Parameter Summary
+
+Data source:
+C:\Users\pc\Desktop\manipulandum-myrio-control-Zhuang\experiment_data\manipulandum\ji_multitgt_test\2026-05-25\3\data_load.txt
+
+Reference center:
+X = 0.000 m = 0 mm
+Y = 0.040 m = 40 mm
+
+Target:
+TARGET_DIST = 0.008 m = 8 mm
+TARGET_DEGREE = 90 deg
+Target position X = 0.000 m = 0 mm
+Target position Y = 0.048 m = 48 mm
+
+Start:
+START_DIST = 0.000 m = 0 mm
+Start position is the center point.
+
+Field:
+FIELD = 0
+Meaning: no force field is enabled in this block.
+
+Channel field parameters in the file:
+CHANNEL_K11 = 200.0 N/m
+CHANNEL_B11 = -2.0
+
+Important note:
+The channel field parameters are present in the file, but they are only used when FIELD = 3.
+Because this block has FIELD = 0, the channel field is not active.
+
+If channel field is enabled:
+Force is approximately K * lateral_error.
+With K = 200 N/m:
+1 mm lateral error -> about 0.2 N
+2 mm lateral error -> about 0.4 N
+5 mm lateral error -> about 1.0 N
+
+Reward:
+TRAINING_TYPE = 1
+TRIAL_TYPE = 1
+REWARD_RANGE = 15 deg
+REWARD_VALUE = 50
